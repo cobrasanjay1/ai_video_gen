@@ -277,7 +277,7 @@ async def encode(source, lines, w, h, cmd, workers):
     return preview
 
 
-def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4,local=False):
+def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4,local=False,motion=None):
     lines=json.loads((job/"lines.json").read_text(encoding="utf-8-sig"))
     captions(job,lines)
     w,h=(1080,1920) if portrait else (1280,720)
@@ -285,6 +285,9 @@ def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4,local
     print("Encoder:",codec[1],flush=True)
     audio=soundtrack(job,speech(job,lines,local),lines,FF,DURATION,music,sfx)
     source=(job/"scene.js").read_text(encoding="utf-8-sig")
+    if motion:
+        from motion import animate
+        return animate(job,source,lines,FF,audio,codec,portrait,motion)
     name="portrait" if portrait else "video"
     tmp=job/(name+".partial.mp4")
     cmd=[FF,"-v","error","-y","-f","image2pipe","-framerate",str(FPS),"-vcodec","mjpeg",
@@ -309,6 +312,9 @@ def parse_args(argv=None):
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--codex",action="store_true",help="Codex scene design (default)")
     mode.add_argument("--local",action="store_true",help="Offline Ollama design and Piper narration")
+    from setup_motion import MODELS as VIDEO_MODELS
+    parser.add_argument("--motion",action="store_true",help="Generate character motion locally with LTX-Video")
+    parser.add_argument("--motion-model",choices=["auto",*VIDEO_MODELS],help="Select a local video model (implies --motion)")
     parser.add_argument("--model",choices=["auto",*MODELS],help="Local Ollama model (default: auto)")
     parser.add_argument("topic",nargs="?")
     parser.add_argument("--refs",type=Path,default=ROOT/"refs")
@@ -371,7 +377,7 @@ def main():
         if args.plan_only:
             print("Review STYLE.md and lines.json in",job)
             return
-    render(job,args.portrait,not args.no_bgm,not args.no_sfx,args.encoder,args.workers,args.local)
+    render(job,args.portrait,not args.no_bgm,not args.no_sfx,args.encoder,args.workers,args.local,args.motion_model or ("auto" if args.motion else None))
 
 
 if __name__=="__main__":

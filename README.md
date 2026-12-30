@@ -63,9 +63,34 @@ python make_video.py --local --model qwen3:1.7b "How a wheel turns"
 
 The offline launcher bypasses the dependency installer during generation. It starts a temporary Ollama process on a private loopback port with cloud features disabled, uses an installed model, and stops its own process before rendering. It never falls back to Codex. The model lives in Ollama's normal cache. The ignored .local/ directory holds the voice and logs and can also contain a portable runtime in .local/ollama/. For a new clone run setup again. Ollama can reuse an existing model cache.
 
+### Optional local character animation
+
+Use this second setup after local setup on Windows with an NVIDIA CUDA GPU, a recent driver, curl and Git. Preview the estimated weight download first. Allow extra space for the GPU runtime, its installer cache and intermediate frames. Check the [LTX-Video model license](https://huggingface.co/Lightricks/LTX-Video) before use.
+
+```powershell
+python setup_motion.py --recommend
+python setup_motion.py
+python make_video.py --local --motion --render examples/draupadi
+python make_video.py --local --motion "Your topic" --refs refs
+```
+
+Use `--render output/JOB` to animate an existing trusted project. Without `--local`, new scene design still uses Codex. The optional motion stage runs locally in either case. Without `--motion` the standard renderer stays active.
+
+| Dedicated VRAM / RAM minimum | Automatic selection | Approx. weights including T5 |
+|---|---|---|
+| 4 / 16 GiB | LTX 2B distilled | 11.2 GB |
+| 12 / 32 GiB | LTX 13B distilled FP8 | 20.6 GB |
+| 24 / 48 GiB | LTX 13B distilled | 33.5 GB |
+
+Setup prefers the largest tier estimated to fit GPU, RAM and disk. Rendering selects from installed models only. These thresholds estimate capacity and are not performance benchmarks. Close other GPU apps if memory is tight. Pin with `python setup_motion.py --model ltx2b` and `--motion-model ltx2b` during generation. Other tags are `ltx13b-fp8` and `ltx13b`. Explicit selections bypass the memory estimate.
+
+The motion stage uses ComfyUI as a Python library without starting a web service. LTX generates each shot using the first, middle and last poses from the artwork. The court example has 16 hand-timed shots. Other scenes use narration boundaries and may need custom timing. Output goes to motion.mp4 or motion-portrait.mp4 with captions and the project audio. The small GPU profile generates 512×288 frames before upscaling. Review faces, hands, fabric and pose transitions. Generated motion may change character details and does not guarantee lip sync.
+
+Completed shots are cached in the job's motion folder. Rerun the same command to resume. Keep this folder until satisfied, then remove it to free disk space. The file motion/shots.json records the prompts, model, seeds and timing.
+
 ### What the local model does
 
-OpenCV measures all frames. The vision path shows the model a 12-image montage of selected active-picture crops across the input clips. The small model path uses color and motion measurements only. The model plans ten beats, narration, framing and sound cues. The renderer uses local artwork and interpolated motion. It does not synthesize photoreal footage or learn new character rigs from references. The Draupadi episode reuses the included court choreography with new narration, shot choices and lighting. Other topics use a limited vocabulary of animated symbols, figures and backgrounds. Review factual claims, names and timing, especially with smaller models.
+OpenCV measures all frames. The vision path shows the model a 12-image montage of selected active-picture crops across the input clips. The small model path uses color and motion measurements only. The model plans ten beats, narration, framing and sound cues. The default renderer uses local artwork and interpolated motion. It does not synthesize photoreal footage or learn new character rigs from references. The Draupadi episode reuses the included court choreography with new narration, shot choices and lighting. Other topics use a limited vocabulary of animated symbols, figures and backgrounds. Review factual claims, names and timing, especially with smaller models.
 
 To supply background facts, pass a UTF-8 text file of up to 2,000 characters with `--brief`. To inspect before rendering, use `--plan-only`. Replace JOB below with the printed project directory.
 

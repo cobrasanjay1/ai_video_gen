@@ -21,6 +21,8 @@ def speak(job, lines):
     for i,line in enumerate(lines):
         text=line["text"]
         for name,spoken in names.items():
+            for suffix in ("'s","’s"):
+                text=text.replace(name+suffix,spoken[:-2]+"z]]")
             text=text.replace(name,spoken)
         with wave.open(str(job/f"take{i}.wav"),"wb") as out:
             voice.synthesize_wav(text, out, syn_config=config(length_scale=.98,noise_scale=.45))
