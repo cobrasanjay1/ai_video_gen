@@ -1,4 +1,4 @@
-# Video Gen
+# AI Video Gen
 
 Make a 40-second animated short from a reference video and a topic. The default output is 1280 × 720 H.264 at 24 fps with English narration, automatically ducked instrumental music, timed sound effects, visible subtitles, a separate SRT and an editable Canvas animation. The portrait option centers the same artwork on a 1080 × 1920 black canvas.
 
@@ -7,8 +7,8 @@ Make a 40-second animated short from a reference video and a topic. The default 
 Clone with an account that can access this private repo. Use Python 3.11 or 3.12, Git and a signed-in Codex editor or CLI. Windows uses Windows PowerShell and a desktop speech voice. Linux needs espeak-ng. macOS uses say. Windows is the tested platform.
 
 ~~~powershell
-git clone https://github.com/cobrasanjay1/video_gen.git
-cd video_gen
+git clone https://github.com/cobrasanjay1/ai_video_gen.git
+cd ai_video_gen
 # Put the reference video in refs/ before running the next line
 python make_video.py "How a solar eclipse happens"
 ~~~
