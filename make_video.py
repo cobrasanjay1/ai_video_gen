@@ -8,6 +8,10 @@ import venv
 root = Path(__file__).resolve().parent
 env = root / ".venv"
 python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+if "--local" in sys.argv[1:]:
+    if not python.exists():
+        sys.exit("Offline environment missing. Run python setup_local.py once online.")
+    sys.exit(subprocess.call([str(python),str(root/"video.py"),*sys.argv[1:]]))
 if not python.exists():
     venv.create(env, with_pip=True)
 requirements = root / "requirements.txt"

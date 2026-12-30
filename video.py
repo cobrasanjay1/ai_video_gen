@@ -95,14 +95,17 @@ def design(job,topic):
     (job/"lines.json").write_text(json.dumps(data["lines"],indent=2),encoding="utf8")
 
 
-def speech(job, lines):
+def speech(job, lines, local=False):
     # An optional studio voice or finished mix takes precedence.
     audio = job/"mix.wav"
     if not audio.exists():
         audio = job/"voice.wav"
     if audio.exists():
         return audio
-    if platform.system()=="Windows":
+    if local:
+        from local_voice import speak
+        speak(job,lines)
+    elif platform.system()=="Windows":
         run("powershell.exe","-NoProfile","-NonInteractive","-Command",
             """Add-Type -AssemblyName System.Speech
 $ErrorActionPreference='Stop'
@@ -274,13 +277,13 @@ async def encode(source, lines, w, h, cmd, workers):
     return preview
 
 
-def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4):
+def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4,local=False):
     lines=json.loads((job/"lines.json").read_text(encoding="utf-8-sig"))
     captions(job,lines)
     w,h=(1080,1920) if portrait else (1280,720)
     codec=select_encoder(encoder,w,h)
     print("Encoder:",codec[1],flush=True)
-    audio=soundtrack(job,speech(job,lines),lines,FF,DURATION,music,sfx)
+    audio=soundtrack(job,speech(job,lines,local),lines,FF,DURATION,music,sfx)
     source=(job/"scene.js").read_text(encoding="utf-8-sig")
     name="portrait" if portrait else "video"
     tmp=job/(name+".partial.mp4")
@@ -300,8 +303,13 @@ def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4):
     print("Saved",job/(name+".mp4"))
 
 
-def main():
+def parse_args(argv=None):
+    from local_runtime import MODEL, TEXT_MODEL
     parser=argparse.ArgumentParser()
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument("--codex",action="store_true",help="Codex scene design (default)")
+    mode.add_argument("--local",action="store_true",help="Offline Ollama design and Piper narration")
+    parser.add_argument("--model",choices=[MODEL,TEXT_MODEL],help="Local Ollama model")
     parser.add_argument("topic",nargs="?")
     parser.add_argument("--refs",type=Path,default=ROOT/"refs")
     parser.add_argument("--prepare",action="store_true",help="Only analyze and create a project folder")
@@ -313,7 +321,21 @@ def main():
                         help="Probe NVIDIA NVENC and fall back to libx264 by default")
     parser.add_argument("--workers",type=int,choices=range(1,9),default=min(4,max(1,(os.cpu_count() or 2)//3)),
                         help="Concurrent browser pages rendering independent frame batches")
-    args=parser.parse_args()
+    parser.add_argument("--brief",type=Path,help="Optional UTF-8 background notes for a local story")
+    parser.add_argument("--plan-only",action="store_true",help="Save design files for review before rendering")
+    args=parser.parse_args(argv)
+    if sum(bool(x) for x in (args.prepare,args.render,args.plan_only))>1:
+        parser.error("Choose only one of --prepare, --render and --plan-only")
+    if args.brief and (not args.local or args.render or args.prepare):
+        parser.error("--brief requires a new --local design")
+    if args.model and not args.local:
+        parser.error("--model requires --local")
+    args.model = args.model or MODEL
+    return args
+
+
+def main():
+    args=parse_args()
     if args.render:
         job=args.render.resolve()
         if job.parent==ROOT/"examples":
@@ -323,14 +345,26 @@ def main():
     else:
         if not args.topic:
             parser.error("Give a topic in quotes, or use --render DIRECTORY")
+        notes=args.brief.read_text(encoding="utf-8-sig").strip() if args.brief else ""
+        if len(notes)>2000:
+            raise SystemExit("Please keep local source notes under 2,000 characters.")
         job=ROOT/"output"/datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         job.mkdir(parents=True)
         (job/"topic.txt").write_text(args.topic,encoding="utf8")
         analyze(args.refs,job)
         if args.prepare:
             return
-        design(job,args.topic)
-    render(job,args.portrait,not args.no_bgm,not args.no_sfx,args.encoder,args.workers)
+        if args.local:
+            from local_design import design_local
+            if notes:
+                (job/"brief.txt").write_text(notes,encoding="utf8")
+            design_local(job,args.topic,args.model,notes)
+        else:
+            design(job,args.topic)
+        if args.plan_only:
+            print("Review STYLE.md and lines.json in",job)
+            return
+    render(job,args.portrait,not args.no_bgm,not args.no_sfx,args.encoder,args.workers,args.local)
 
 
 if __name__=="__main__":

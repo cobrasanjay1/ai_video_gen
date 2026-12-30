@@ -4,7 +4,7 @@ Make a 40-second animated short from a reference video and a topic. The default 
 
 ## Start here
 
-Clone with an account that can access this private repo. Use Python 3.11 or 3.12, Git and a signed-in Codex editor or CLI. Windows uses Windows PowerShell and a desktop speech voice. Linux needs espeak-ng. macOS uses say. Windows is the tested platform.
+Clone with an account that can access this private repo. Use Python 3.11 or 3.12 and Git. For default mode sign in to Codex CLI. For local mode follow [offline setup](#offline-setup) after cloning. Default speech uses Windows PowerShell and a desktop voice, espeak-ng on Linux or say on macOS. Windows is the tested platform.
 
 ~~~powershell
 git clone https://github.com/cobrasanjay1/ai_video_gen.git
@@ -17,7 +17,53 @@ The launcher creates a local .venv and installs the dependencies and Chromium on
 
 For manual setup run `python -m venv .venv`, activate it, then run `python -m pip install -r requirements.txt` and `python -m playwright install chromium`. On Linux, Chromium may need `python -m playwright install --with-deps chromium`. FFmpeg comes with imageio-ffmpeg. A system ffmpeg on PATH takes precedence.
 
-## Make a video
+## Choose a generator
+
+**Codex is the default.** The flag `--codex` makes that choice explicit. A normal new-topic command sends the topic and sampled reference boards to Codex. Use `--local` to keep inference on this machine. The modes are mutually exclusive. Rerendering an existing project skips scene design in both modes.
+
+| Command | Scene design | Narration |
+| --- | --- | --- |
+| `python make_video.py "Topic"` | Codex CLI | Operating system voice |
+| `python make_video.py --codex "Topic"` | Codex CLI | Operating system voice |
+| `python make_video.py --local "Topic"` | Qwen2.5-VL 3B in Ollama | Piper |
+| `python make_video.py --local --model qwen3:1.7b "Topic"` | Qwen3 1.7B with OpenCV measurements | Piper |
+
+## Offline setup
+
+On a new machine, install [Ollama](https://ollama.com/download) and Python 3.11 or 3.12. Use a terminal in the cloned repository. The setup command needs internet once to install the Python packages, headless Chromium, the [Lessac English voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) and the [vision model](https://ollama.com/library/qwen2.5vl:3b). Allow several GB of disk space. Check model and voice licenses for your use case. No Codex login or paid subscription is needed for this mode.
+
+~~~powershell
+python setup_local.py
+# Put your clips inside refs/ first. Generation can now run offline.
+python make_video.py --local "Draupadi Vastraharan" --refs refs
+~~~
+
+For a smaller text-only model use these commands. You can install both options.
+
+~~~powershell
+python setup_local.py --model qwen3:1.7b
+python make_video.py --local --model qwen3:1.7b "How a wheel turns"
+~~~
+
+The offline launcher bypasses the dependency installer during generation. It starts a temporary Ollama process on a private loopback port with cloud features disabled, uses an installed model, and stops its own process before rendering. It never falls back to Codex. The model lives in Ollama's normal cache. The ignored .local/ directory holds the voice and logs and can also contain a portable runtime in .local/ollama/. For a new clone run setup again. Ollama can reuse an existing model cache.
+
+### What the local model does
+
+OpenCV measures all frames. The vision path shows the model a 12-image montage of selected active-picture crops across the input clips. The small model path uses color and motion measurements only. The model plans ten beats, narration, framing and sound cues. The renderer uses local artwork and interpolated motion. It does not synthesize photoreal footage or learn new character rigs from references. The Draupadi episode reuses the included court choreography with new narration, shot choices and lighting. Other topics use a limited vocabulary of animated symbols, figures and backgrounds. Review factual claims, names and timing, especially with smaller models.
+
+To supply background facts, pass a UTF-8 text file of up to 2,000 characters with `--brief`. To inspect before rendering, use `--plan-only`. Replace JOB below with the printed project directory.
+
+~~~powershell
+python make_video.py --local "How a solar eclipse happens" --brief refs/notes.txt --plan-only
+python make_video.py --local --render JOB
+python make_video.py --local --render JOB --portrait
+~~~
+
+Inspect STYLE.md, direction.json, plan.json, scene.js, effects.json and lines.json. The plan is a snapshot. Edit scene.js to change art, and lines.json for speech and captions. The court rig uses short action notes when a generated line fails timing checks. These lines have used_action_note in plan.json. Local and Codex exports both use the existing subtitle, music, effects, parallel render and NVENC paths. A complete mix.wav or separate voice.wav still overrides synthesized speech.
+
+Check the offline renderer alone with `python make_video.py --local --render examples/draupadi`. Run `python -m unittest test_modes` in the activated environment for routing and offline contract tests. The tests stub model calls.
+
+## Make a video with Codex
 
 Put one or more short videos you can use in **refs/**. Keep one visual style per run. Choose either workflow.
 
@@ -35,7 +81,7 @@ To select a reference folder and export in portrait format, use
 python video.py "How a solar eclipse happens" --refs refs/astronomy --portrait
 ~~~
 
-The terminal workflow sends the topic, metrics and sampled image boards to Codex for scene design. Use clips you have permission to share. Model access, usage limits and charges depend on your account. No API key belongs in the repository. The built-in analyzer and renderer run locally. Never render untrusted JavaScript. Generated art and timing can need review.
+The Codex terminal workflow sends the topic, metrics and sampled image boards to Codex for scene design. Use clips you have permission to share. Model access, usage limits and charges depend on your account. No API key belongs in the repository. The built-in analyzer and renderer run locally. Never render untrusted JavaScript. Generated art and timing can need review.
 
 ## Try the renderer without model access
 
