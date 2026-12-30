@@ -1,0 +1,78 @@
+# Video Gen
+
+Make a 40-second animated short from a reference video and a topic. The default output is 1280 × 720 H.264 at 24 fps with English narration, visible subtitles, a separate SRT and an editable Canvas animation. The portrait option centers the same artwork on a 1080 × 1920 black canvas.
+
+## Start here
+
+Clone with an account that can access this private repo. Use Python 3.11 or 3.12, Git and a signed-in Codex editor or CLI. Windows uses Windows PowerShell and a desktop speech voice. Linux needs espeak-ng. macOS uses say. Windows is the tested platform.
+
+~~~powershell
+git clone https://github.com/cobrasanjay1/video_gen.git
+cd video_gen
+# Put the reference video in refs/ before running the next line
+python make_video.py "How a solar eclipse happens"
+~~~
+
+The launcher creates a local .venv and installs the dependencies and Chromium on first use. Use make_video.py for every command below if your virtual environment is inactive. To skip model access and test the example first, use `python make_video.py --render examples/draupadi`.
+
+For manual setup run `python -m venv .venv`, activate it, then run `python -m pip install -r requirements.txt` and `python -m playwright install chromium`. On Linux, Chromium may need `python -m playwright install --with-deps chromium`. FFmpeg comes with imageio-ffmpeg. A system ffmpeg on PATH takes precedence.
+
+## Make a video
+
+Put one or more short videos you can use in **refs/**. Keep one visual style per run. Choose either workflow.
+
+**Editor** — Open this repo in Codex. Ask “Use refs/ to make a 40-second animated video about how a solar eclipse happens, with narration and subtitles.” The editor follows [AGENTS.md](AGENTS.md), inspects the references and writes the animation. This route also supports production review and revisions in chat.
+
+**Terminal** — After signing in to the Codex CLI, run this from the activated environment.
+
+~~~powershell
+python video.py "How a solar eclipse happens"
+~~~
+
+To select a reference folder and export in portrait format, use
+
+~~~powershell
+python video.py "How a solar eclipse happens" --refs refs/astronomy --portrait
+~~~
+
+The terminal workflow sends the topic, metrics and sampled image boards to Codex for scene design. Use clips you have permission to share. Model access, usage limits and charges depend on your account. No API key belongs in the repository. The built-in analyzer and renderer run locally. Never render untrusted JavaScript. Generated art and timing can need review.
+
+## Try the renderer without model access
+
+~~~powershell
+python video.py --render examples/draupadi
+~~~
+
+This copies the [editable example](examples/draupadi) into output/ and synthesizes the narration on your computer. No reference clip, API key or private soundtrack is required for this test. The example uses rigged 2D characters. Its local voice differs from the studio mix. Music and effects are optional.
+
+## Edit and rerender
+
+Each new project lives under **output/**. Replace JOB with the actual path printed by the tool, for example output/20261230-093000-123456.
+
+~~~powershell
+python video.py --prepare "A new story" --refs refs
+python video.py --render JOB
+python video.py --render JOB --portrait
+~~~
+
+Preparation measures every decoded frame and writes frames-N.csv, approximate cut candidates and timestamped boards with up to 20 thumbnails per clip. Times use nominal FPS, so variable-rate footage can drift. The analyzer does not transcribe audio. For manual preparation, follow [DIRECTOR.md](DIRECTOR.md) to create scene.js and lines.json before rendering. A normal topic run writes these automatically. If the CLI returns a bad scene, correct those files and rerender the job.
+
+| File | Purpose |
+| --- | --- |
+| STYLE.md | Observations and planned shots from the design step |
+| scene.js | Deterministic draw(t) function, full frame on each call |
+| lines.json | Timed English speech and captions, in seconds |
+| mix.wav or voice.wav | Optional 40-second finished audio, used in that order before local speech |
+| video.mp4 or portrait.mp4 | Encoded movie with burned-in subtitles |
+| video.en.srt | Editable subtitles for the same timeline |
+| video-review.jpg or portrait-review.jpg | Twenty frames to check framing and text |
+
+Keep cues ordered, with no overlaps. Allow at most two lines of 36 characters each. Shorten any cue that needs excessively fast speech. When editing lines, update any supplied WAV too. Rendering again replaces that format in the same job.
+
+## Reference studies and optional skills
+
+The two studies in docs/ show different approaches to shot planning. Their original footage, reports and frame sheets stay local. Neither study is automatically imposed on new topics.
+
+For a deeper editor workflow, run `python install_skills.py` to copy a pinned set of third-party skills into .agents/skills. Review those upstream projects and their licenses before enabling them. Restart the editor for discovery. This is optional. Watch and REA Video may need their own runtime dependencies and system FFmpeg with ffprobe. Follow each upstream setup guide when using those tools. Three.js is optional and is not needed by the included Canvas renderer.
+
+The repository excludes reference clips, rendered media, generated project folders, local environments, third-party installations and private Sound continuation files.
