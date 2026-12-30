@@ -1,6 +1,6 @@
 # Making a video in this workspace
 
-If the user requests offline generation, run python make_video.py --local "TOPIC" --refs PATH with the appropriate folder and preserve --local for rerenders. Use python setup_local.py once online if installation has been requested. Do not send reference boards to cloud models, use online speech services or fall back to Codex for a local generation. See README.md for the two local models and review options.
+If the user requests offline generation, run python make_video.py --local "TOPIC" --refs PATH with the appropriate folder and preserve --local for rerenders. Use python setup_local.py once online if installation has been requested. Do not send reference boards to cloud models, use online speech services or fall back to Codex for a local generation. See README.md for automatic model selection and review options.
 
 For the default Codex workflow, when the user provides a topic and reference clips, complete the production in this chat. Use the editor path below. Do not invoke a second agent or Codex CLI from this path.
 

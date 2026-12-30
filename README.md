@@ -25,18 +25,34 @@ For manual setup run `python -m venv .venv`, activate it, then run `python -m pi
 | --- | --- | --- |
 | `python make_video.py "Topic"` | Codex CLI | Operating system voice |
 | `python make_video.py --codex "Topic"` | Codex CLI | Operating system voice |
-| `python make_video.py --local "Topic"` | Qwen2.5-VL 3B in Ollama | Piper |
+| `python make_video.py --local "Topic"` | Automatic hardware selection in Ollama | Piper |
 | `python make_video.py --local --model qwen3:1.7b "Topic"` | Qwen3 1.7B with OpenCV measurements | Piper |
 
 ## Offline setup
 
-On a new machine, install [Ollama](https://ollama.com/download) and Python 3.11 or 3.12. Use a terminal in the cloned repository. The setup command needs internet once to install the Python packages, headless Chromium, the [Lessac English voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) and the [vision model](https://ollama.com/library/qwen2.5vl:3b). Allow several GB of disk space. Check model and voice licenses for your use case. No Codex login or paid subscription is needed for this mode.
+On a new machine, install [Ollama](https://ollama.com/download) and Python 3.11 or 3.12. Use a terminal in the cloned repository. The setup command needs internet once to install the Python packages, headless Chromium, the [Lessac English voice](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/lessac/medium) and the selected model. Allow several GB of disk space. Check model and voice licenses for your use case. No Codex login or paid subscription is needed for this mode.
 
 ~~~powershell
 python setup_local.py
 # Put your clips inside refs/ first. Generation can now run offline.
 python make_video.py --local "Draupadi Vastraharan" --refs refs
 ~~~
+
+### Automatic model selection
+
+Run `python setup_local.py --recommend` to preview the choice and estimated download without installing anything. Run `python setup_local.py` after a hardware upgrade to install and test the recommended model. Codex remains the default for new projects unless you specify `--local`.
+
+The preference order in [hardware.py](hardware.py) uses system RAM, the largest detected GPU memory and free model storage. It estimates capacity, so a large model that runs partly on the CPU may be slow. Examples assume sufficient disk space.
+
+| GPU memory / system RAM | Preferred model |
+|---|---|
+| 4 / 16 GiB | Qwen2.5-VL 3B |
+| 6 / 16 GiB | Qwen3-VL 4B |
+| 8 / 16 GiB | Qwen3-VL 8B |
+| 12 / 32 GiB | Qwen3-VL 30B |
+| 16 / 32 GiB or 24 / 24 GiB | Qwen3-VL 32B |
+
+Systems with at least 192 GiB RAM or 160 GiB GPU memory and 64 GiB RAM can select [Qwen3-VL 235B](https://ollama.com/library/qwen3-vl), a roughly 143 GB download. Setup reserves an extra 3 GiB in its estimates and tests a structured response with a sample image for vision models. Automatic fallback tries compatible installed models. Generation never downloads models. Check direction.json for the model used. To pin a model, supply the same `--model` tag to setup and generation. A pinned choice disables fallback.
 
 For a smaller text-only model use these commands. You can install both options.
 

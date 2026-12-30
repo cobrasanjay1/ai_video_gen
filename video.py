@@ -304,12 +304,12 @@ def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4,local
 
 
 def parse_args(argv=None):
-    from local_runtime import MODEL, TEXT_MODEL
+    from hardware import MODELS
     parser=argparse.ArgumentParser()
     mode=parser.add_mutually_exclusive_group()
     mode.add_argument("--codex",action="store_true",help="Codex scene design (default)")
     mode.add_argument("--local",action="store_true",help="Offline Ollama design and Piper narration")
-    parser.add_argument("--model",choices=[MODEL,TEXT_MODEL],help="Local Ollama model")
+    parser.add_argument("--model",choices=["auto",*MODELS],help="Local Ollama model (default: auto)")
     parser.add_argument("topic",nargs="?")
     parser.add_argument("--refs",type=Path,default=ROOT/"refs")
     parser.add_argument("--prepare",action="store_true",help="Only analyze and create a project folder")
@@ -330,8 +330,16 @@ def parse_args(argv=None):
         parser.error("--brief requires a new --local design")
     if args.model and not args.local:
         parser.error("--model requires --local")
-    args.model = args.model or MODEL
+    args.model = args.model or "auto"
     return args
+
+
+def new_job(prefix=""):
+    from tempfile import mkdtemp
+    output = ROOT / "output"
+    output.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return Path(mkdtemp(prefix=f"{prefix}{stamp}-", dir=output))
 
 
 def main():
@@ -339,17 +347,16 @@ def main():
     if args.render:
         job=args.render.resolve()
         if job.parent==ROOT/"examples":
-            dest=ROOT/"output"/(job.name+"-"+datetime.now().strftime("%Y%m%d-%H%M%S"))
-            shutil.copytree(job,dest)
+            dest=new_job(job.name+"-")
+            shutil.copytree(job,dest,dirs_exist_ok=True)
             job=dest
     else:
         if not args.topic:
-            parser.error("Give a topic in quotes, or use --render DIRECTORY")
+            raise SystemExit("Give a topic in quotes, or use --render DIRECTORY")
         notes=args.brief.read_text(encoding="utf-8-sig").strip() if args.brief else ""
         if len(notes)>2000:
             raise SystemExit("Please keep local source notes under 2,000 characters.")
-        job=ROOT/"output"/datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        job.mkdir(parents=True)
+        job=new_job()
         (job/"topic.txt").write_text(args.topic,encoding="utf8")
         analyze(args.refs,job)
         if args.prepare:

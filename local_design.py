@@ -6,7 +6,8 @@ import re
 import textwrap
 import cv2 as cv
 import numpy as np
-from local_runtime import ROOT, MODEL, inference
+from local_runtime import ROOT, TEXT_MODEL, inference, installed_models, server
+from hardware import candidates, detect
 
 # An existing articulated rig supplies this story's cast and action clips.
 # Every line is written anew, constrained to what the rig can show.
@@ -208,9 +209,26 @@ def compile_scene(plan):
 
 
 def design_local(job, topic, model, brief=""):
-    metrics,images=references(job,model==MODEL)
+    if model != "auto":
+        return design_with_model(job,topic,model,brief)
+    hw=detect()
+    print("Local hardware:",hw,flush=True)
+    with server() as (port,_):
+        options=candidates(hw,installed_models(port))
+        print("Installed candidates:",", ".join(options),flush=True)
+        for selected in options:
+            try:
+                return design_with_model(job,topic,selected,brief,port)
+            except (RuntimeError, OSError, json.JSONDecodeError) as exc:
+                if selected==options[-1]:
+                    raise
+                print(f"{selected} failed ({exc}). Trying the next local model.",flush=True)
+
+
+def design_with_model(job, topic, model, brief="", port=None):
+    metrics,images=references(job,model!=TEXT_MODEL)
     print("Local model:",model,"|",len(images),"vision board(s)",flush=True)
-    with inference(model) as ask:
+    with inference(model,port) as ask:
         prompt=("Study the attached sampled animation frames. Describe only their visual style, "
                 "not the depicted narrative. Note contours, palette and staging in two sentences. "
                 if images else "Recommend two short sentences of visual direction for animation "

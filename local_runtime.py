@@ -4,17 +4,16 @@ import os
 import shutil
 import socket
 import subprocess as sp
-import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from hardware import MODELS, BASE as MODEL, TEXT as TEXT_MODEL
 from http.client import HTTPConnection
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".local"
 VOICE = "en_US-lessac-medium"
-MODEL = "qwen2.5vl:3b"
-TEXT_MODEL = "qwen3:1.7b"
+
 
 
 def executable():
@@ -78,15 +77,19 @@ def server():
                     proc.wait()
 
 
+def installed_models(port):
+    return {m["name"] for m in request(port,"tags")["models"] if m["name"] in MODELS}
+
+
 def installed(port, model):
-    return any(m["name"] == model for m in request(port,"tags")["models"])
+    return model in installed_models(port)
 
 
 @contextmanager
-def inference(model):
-    if model not in (MODEL, TEXT_MODEL):
+def inference(model, port=None):
+    if model not in MODELS:
         raise ValueError("Only the bundled local model choices are supported")
-    with server() as (port, _):
+    with (server() if port is None else nullcontext((port,None))) as (port, _):
         if not installed(port, model):
             raise SystemExit(f"Missing {model}. Run python setup_local.py --model {model} first.")
         def ask(prompt, schema, images=None, seed=23):
