@@ -45,6 +45,19 @@ python video.py --render examples/draupadi
 
 This copies the [editable example](examples/draupadi) into output/ and synthesizes the narration on your computer. No reference clip, API key or private soundtrack is required for this test. The example uses rigged 2D characters. Its local voice differs from the studio mix. Music and effects are enabled in this example and all new projects.
 
+## Faster rendering
+
+The default renderer draws independent one-second batches on up to four CPU browser workers and passes binary JPEGs to FFmpeg in time order. It first tests the NVIDIA H.264 encoder (NVENC) at the requested resolution. If that test fails it selects CPU encoding (libx264). This speeds up export. Reference analysis, model calls and voice synthesis use their existing paths.
+
+~~~powershell
+python make_video.py --render examples/draupadi --encoder gpu
+python make_video.py --render JOB --encoder cpu --workers 2
+~~~
+
+Use `--encoder auto` (default) for portability. Use `--encoder gpu` to require NVENC and show the driver or FFmpeg error if it fails. Set VIDEO_FFMPEG to an NVENC-capable FFmpeg executable if needed. With limited memory or a legacy scene that depends on previous frames, set `--workers 1`. The worker count accepts 1 to 8. The default is one per three logical CPUs, capped at four and never below one.
+
+One Windows RTX 3050 Laptop test of the included 40-second 720p example took 52.3 seconds with the original renderer, 17.7 seconds with four workers and CPU encoding, and 16.5 seconds with four workers and NVENC. These are single runs including speech, mixing and output checks. Results depend on hardware, load and scene complexity. Hardware encoding may produce a larger file.
+
 ## Audio and captions
 
 The default command includes narration, burned-in English captions, SRT, a bundled original instrumental score made with Sound, and local sound effects. The same score is used across projects unless you supply a replacement. No music service or downloads are needed at render time. Music levels follow the recorded voice.

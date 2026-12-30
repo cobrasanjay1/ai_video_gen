@@ -1,11 +1,12 @@
 """Reference analysis, story handoff, browser animation, voice and caption export."""
 from pathlib import Path
 from soundtrack import soundtrack
-import argparse, base64, csv, json, os, platform, shutil, subprocess as sp, sys, textwrap, wave
+import argparse, csv, json, os, platform, shutil, subprocess as sp, sys, textwrap, wave
 from datetime import datetime
 import numpy as np
 import cv2 as cv
-from playwright.sync_api import sync_playwright
+import asyncio
+from playwright.async_api import async_playwright
 from imageio_ffmpeg import get_ffmpeg_exe
 
 ROOT = Path(__file__).resolve().parent
@@ -169,24 +170,39 @@ def captions(job,lines):
     (job/"video.en.srt").write_text("".join(srt),encoding="utf8")
 
 
-def render(job,portrait=False,music=True,sfx=True):
-    lines=json.loads((job/"lines.json").read_text(encoding="utf-8-sig"))
-    captions(job,lines)
-    audio=soundtrack(job,speech(job,lines),lines,FF,DURATION,music,sfx)
-    source=(job/"scene.js").read_text(encoding="utf-8-sig")
-    w,h=(1080,1920) if portrait else (1280,720)
-    name="portrait" if portrait else "video"
-    tmp=job/(name+".partial.mp4")
-    with sync_playwright() as pw:
-        browser=pw.chromium.launch(chromium_sandbox=True,args=["--disable-gpu"])
-        page=browser.new_page(offline=True)
-        page.route("**/*",lambda r:r.abort())
-        page.set_content('<canvas width="1280" height="720"></canvas>')
-        page.add_script_tag(content=source)
-        page.evaluate("""([w,h])=>{
+CPU = ["-c:v","libx264","-threads","5","-preset","veryfast","-crf","16"]
+NVENC = ["-c:v","h264_nvenc","-preset","p4","-rc","vbr","-cq","17","-b:v","0"]
+
+
+def select_encoder(mode, width, height):
+    if mode == "cpu":
+        return CPU
+    # A listed encoder can still lack a driver, hardware or a free session.
+    probe = [FF,"-v","error","-f","lavfi","-i",f"color=s={width}x{height}:r={FPS}",
+             "-frames:v","3",*NVENC,"-pix_fmt","yuv420p","-f","null","-"]
+    try:
+        test = sp.run(probe, capture_output=True, timeout=15)
+        if test.returncode == 0:
+            return NVENC
+        reason = test.stderr.decode(errors="replace").strip()
+    except sp.TimeoutExpired:
+        reason = "Hardware encoder test timed out"
+    if mode == "gpu":
+        raise RuntimeError("NVIDIA H.264 encoding unavailable: "+reason)
+    print("NVENC unavailable. Using CPU encoding.",flush=True)
+    return CPU
+
+
+async def encode(source, lines, w, h, cmd, workers):
+    async def open_page(browser):
+        page=await browser.new_page(offline=True)
+        await page.route("**/*",lambda r:r.abort())
+        await page.set_content('<canvas width="1280" height="720"></canvas>')
+        await page.add_script_tag(content=source)
+        await page.evaluate("""([w,h])=>{
           const out=document.createElement('canvas');out.width=w;out.height=h;
           const ctx=out.getContext('2d'),scene=document.querySelector('canvas');
-          window.capture=(arg)=>{
+          function frame(arg){
             const [t,words]=arg;
             draw(t);
             ctx.fillStyle='black';ctx.fillRect(0,0,w,h);
@@ -198,27 +214,81 @@ def render(job,portrait=False,music=True,sfx=True):
             for(const line of words){
               ctx.strokeText(line,w/2,y,w*.9);ctx.fillText(line,w/2,y,w*.9);y+=60;
             }
-            return out.toDataURL('image/jpeg',.96).split(',')[1]
+            return new Promise((resolve,reject)=>out.toBlob(
+              b=>b?resolve(b):reject(Error('Frame encoding failed')), 'image/jpeg', .96))
+          }
+          // Keep the browser offline. Transfer JPEGs in small binary batches,
+          // without a local server or hundreds of base64 round trips.
+          window.batch=async (items)=>{
+            const frames=[];
+            for(let i=0;i<items.length;i+=4){
+              frames.push(...await Promise.all(items.slice(i,i+4).map(frame)))
+            }
+            const a=document.createElement('a');
+            a.href=URL.createObjectURL(new Blob(frames,{type:'application/octet-stream'}));
+            a.download='frames.mjpg';
+            a.click();
+            setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+            return frames.map(f=>f.size)
           }
         }""",[w,h])
-        cmd=[FF,"-v","error","-y","-f","image2pipe","-framerate",str(FPS),"-vcodec","mjpeg",
-             "-i","-","-i",str(audio),"-map","0:v","-map","1:a","-af","apad","-t",str(DURATION),
-             "-c:v","libx264","-threads","5","-preset","veryfast","-crf","16","-pix_fmt","yuv420p",
-             "-c:a","aac","-ac","2","-b:a","192k","-movflags","+faststart",str(tmp)]
-        preview=[]
+        return page
+
+    async def capture(page, start):
+        items=[]
+        for n in range(start,min(start+24,FPS*DURATION)):
+            t=n/FPS
+            cue=next((r["text"] for r in lines if r["start"]<=t<r["end"]),"")
+            items.append([t,textwrap.wrap(cue,36)])
+        async with page.expect_download(timeout=60000) as pending:
+            sizes=await page.evaluate("items=>batch(items)",items)
+        download=await pending.value
+        data=(await download.path()).read_bytes()
+        await download.delete()
+        if len(data)!=sum(sizes):
+            raise RuntimeError("Incomplete frame batch")
+        return data,sizes[0]
+
+    preview=[]
+    async with async_playwright() as pw:
+        browser=await pw.chromium.launch(chromium_sandbox=True,args=["--disable-gpu"])
+        pages=await asyncio.gather(*(open_page(browser) for _ in range(workers)))
+        # Assign one second per page. Each page draws from absolute time.
+        # Limit the queue to one outstanding batch per page, in timeline order.
+        starts=list(range(0,FPS*DURATION,24))
+        tasks=[asyncio.create_task(capture(page,start)) for page,start in zip(pages,starts)]
         with sp.Popen(cmd,stdin=sp.PIPE) as proc:
-            for n in range(FPS*DURATION):
-                t=n/FPS
-                cue=next((r["text"] for r in lines if r["start"]<=t<r["end"]),"")
-                data=base64.b64decode(page.evaluate("arg=>capture(arg)",[t,textwrap.wrap(cue,36)]))
-                proc.stdin.write(data)
-                if n%48==24:
-                    im=cv.imdecode(np.frombuffer(data,np.uint8),cv.IMREAD_COLOR)
-                    preview.append(cv.resize(im,(320,180) if not portrait else (162,288)))
+            for i,start in enumerate(starts):
+                slot=i%workers
+                data,first=await tasks[slot]
+                if i+workers<len(starts):
+                    tasks[slot]=asyncio.create_task(capture(pages[slot],starts[i+workers]))
+                await asyncio.to_thread(proc.stdin.write,data)
+                if start%48==24:
+                    im=cv.imdecode(np.frombuffer(data[:first],np.uint8),cv.IMREAD_COLOR)
+                    preview.append(cv.resize(im,(320,180) if h==720 else (162,288)))
             proc.stdin.close()
             if proc.wait():
                 raise RuntimeError("Encoding failed")
-        browser.close()
+        await browser.close()
+    return preview
+
+
+def render(job,portrait=False,music=True,sfx=True,encoder="auto",workers=4):
+    lines=json.loads((job/"lines.json").read_text(encoding="utf-8-sig"))
+    captions(job,lines)
+    w,h=(1080,1920) if portrait else (1280,720)
+    codec=select_encoder(encoder,w,h)
+    print("Encoder:",codec[1],flush=True)
+    audio=soundtrack(job,speech(job,lines),lines,FF,DURATION,music,sfx)
+    source=(job/"scene.js").read_text(encoding="utf-8-sig")
+    name="portrait" if portrait else "video"
+    tmp=job/(name+".partial.mp4")
+    cmd=[FF,"-v","error","-y","-f","image2pipe","-framerate",str(FPS),"-vcodec","mjpeg",
+         "-i","-","-i",str(audio),"-map","0:v","-map","1:a","-af","apad","-t",str(DURATION),
+         *codec,"-pix_fmt","yuv420p",
+         "-c:a","aac","-ac","2","-b:a","192k","-movflags","+faststart",str(tmp)]
+    preview=asyncio.run(encode(source,lines,w,h,cmd,workers))
     cap=cv.VideoCapture(str(tmp))
     count=int(cap.get(cv.CAP_PROP_FRAME_COUNT))
     cap.release()
@@ -239,6 +309,10 @@ def main():
     parser.add_argument("--portrait",action="store_true",help="Center widescreen art in a portrait canvas")
     parser.add_argument("--no-bgm",action="store_true",help="Skip the background music layer")
     parser.add_argument("--no-sfx",action="store_true",help="Skip sound effects")
+    parser.add_argument("--encoder", choices=["auto","cpu","gpu"], default="auto",
+                        help="Probe NVIDIA NVENC and fall back to libx264 by default")
+    parser.add_argument("--workers",type=int,choices=range(1,9),default=min(4,max(1,(os.cpu_count() or 2)//3)),
+                        help="Concurrent browser pages rendering independent frame batches")
     args=parser.parse_args()
     if args.render:
         job=args.render.resolve()
@@ -256,7 +330,7 @@ def main():
         if args.prepare:
             return
         design(job,args.topic)
-    render(job,args.portrait,not args.no_bgm,not args.no_sfx)
+    render(job,args.portrait,not args.no_bgm,not args.no_sfx,args.encoder,args.workers)
 
 
 if __name__=="__main__":
