@@ -1,6 +1,6 @@
 # Video Gen
 
-Make a 40-second animated short from a reference video and a topic. The default output is 1280 × 720 H.264 at 24 fps with English narration, visible subtitles, a separate SRT and an editable Canvas animation. The portrait option centers the same artwork on a 1080 × 1920 black canvas.
+Make a 40-second animated short from a reference video and a topic. The default output is 1280 × 720 H.264 at 24 fps with English narration, automatically ducked instrumental music, timed sound effects, visible subtitles, a separate SRT and an editable Canvas animation. The portrait option centers the same artwork on a 1080 × 1920 black canvas.
 
 ## Start here
 
@@ -43,7 +43,19 @@ The terminal workflow sends the topic, metrics and sampled image boards to Codex
 python video.py --render examples/draupadi
 ~~~
 
-This copies the [editable example](examples/draupadi) into output/ and synthesizes the narration on your computer. No reference clip, API key or private soundtrack is required for this test. The example uses rigged 2D characters. Its local voice differs from the studio mix. Music and effects are optional.
+This copies the [editable example](examples/draupadi) into output/ and synthesizes the narration on your computer. No reference clip, API key or private soundtrack is required for this test. The example uses rigged 2D characters. Its local voice differs from the studio mix. Music and effects are enabled in this example and all new projects.
+
+## Audio and captions
+
+The default command includes narration, burned-in English captions, SRT, a bundled original instrumental score made with Sound, and local sound effects. The same score is used across projects unless you supply a replacement. No music service or downloads are needed at render time. Music levels follow the recorded voice.
+
+Place a licensed or original bgm.wav in the job folder to change the music. Short tracks loop. Use voice.wav for a custom narrator. A finished mix.wav overrides all automatic layers, including the switches below. Keep it aligned to the 40-second cut.
+
+Edit effects.json to place each sweep, tap or impact at an action in seconds. Missing or empty cue lists use narration transitions. To omit a layer, pass --no-bgm or --no-sfx. Neither option changes captions.
+
+~~~powershell
+python make_video.py --render JOB --no-bgm
+~~~
 
 ## Edit and rerender
 
@@ -55,14 +67,17 @@ python video.py --render JOB
 python video.py --render JOB --portrait
 ~~~
 
-Preparation measures every decoded frame and writes frames-N.csv, approximate cut candidates and timestamped boards with up to 20 thumbnails per clip. Times use nominal FPS, so variable-rate footage can drift. The analyzer does not transcribe audio. For manual preparation, follow [DIRECTOR.md](DIRECTOR.md) to create scene.js and lines.json before rendering. A normal topic run writes these automatically. If the CLI returns a bad scene, correct those files and rerender the job.
+Preparation measures every decoded frame and writes frames-N.csv, approximate cut candidates and timestamped boards with up to 20 thumbnails per clip. Times use nominal FPS, so variable-rate footage can drift. The analyzer does not transcribe audio. For manual preparation, follow [DIRECTOR.md](DIRECTOR.md) to create scene.js, effects.json and lines.json before rendering. A normal topic run writes these automatically. If the CLI returns a bad scene, correct those files and rerender the job.
 
 | File | Purpose |
 | --- | --- |
 | STYLE.md | Observations and planned shots from the design step |
 | scene.js | Deterministic draw(t) function, full frame on each call |
 | lines.json | Timed English speech and captions, in seconds |
-| mix.wav or voice.wav | Optional 40-second finished audio, used in that order before local speech |
+| effects.json | Sound effects with at and kind fields |
+| bgm.wav or voice.wav | Optional replacement instrumental or voice |
+| soundtrack.wav | Automatic stereo mix for the current render |
+| mix.wav | Optional finished soundtrack that takes priority |
 | video.mp4 or portrait.mp4 | Encoded movie with burned-in subtitles |
 | video.en.srt | Editable subtitles for the same timeline |
 | video-review.jpg or portrait-review.jpg | Twenty frames to check framing and text |

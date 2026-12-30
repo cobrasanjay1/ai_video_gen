@@ -1,0 +1,34 @@
+[
+  {
+    "at": 1.32,
+    "kind": "tap"
+  },
+  {
+    "at": 1.53,
+    "kind": "tap"
+  },
+  {
+    "at": 10.92,
+    "kind": "sweep"
+  },
+  {
+    "at": 12.06,
+    "kind": "impact"
+  },
+  {
+    "at": 20.35,
+    "kind": "sweep"
+  },
+  {
+    "at": 26.15,
+    "kind": "sweep"
+  },
+  {
+    "at": 28.86,
+    "kind": "sweep"
+  },
+  {
+    "at": 33.29,
+    "kind": "impact"
+  }
+]

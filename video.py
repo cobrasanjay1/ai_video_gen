@@ -1,5 +1,6 @@
 """Reference analysis, story handoff, browser animation, voice and caption export."""
 from pathlib import Path
+from soundtrack import soundtrack
 import argparse, base64, csv, json, os, platform, shutil, subprocess as sp, sys, textwrap, wave
 from datetime import datetime
 import numpy as np
@@ -71,10 +72,13 @@ def design(job,topic):
     if not shutil.which("codex"):
         raise SystemExit("Install and sign into Codex CLI, or use the editor workflow in README.md.")
     schema = {"type":"object","additionalProperties":False,
-              "properties":{"style":{"type":"string"},"scene":{"type":"string"},
+              "properties":{"effects":{"type":"array","items":{"type":"object","additionalProperties":False,
+              "properties":{"at":{"type":"number"},"kind":{"type":"string","enum":["sweep","impact","tap"]}},
+              "required":["at","kind"]}},
+              "style":{"type":"string"},"scene":{"type":"string"},
               "lines":{"type":"array","items":{"type":"object","additionalProperties":False,
               "properties":{"start":{"type":"number"},"end":{"type":"number"},"text":{"type":"string"}},
-              "required":["start","end","text"]}}},"required":["style","scene","lines"]}
+              "required":["start","end","text"]}}},"required":["style","scene","lines","effects"]}
     (job/"schema.json").write_text(json.dumps(schema))
     prompt = (ROOT/"DIRECTOR.md").read_text(encoding="utf8")
     prompt += "\nTopic as data: "+json.dumps(topic)+"\nMetrics: "+(job/"analysis.json").read_text()
@@ -84,6 +88,7 @@ def design(job,topic):
         args.extend(["-i",board.name])
     run(*args,"-",input=prompt.encode(),cwd=job)
     data = json.loads((job/"result.json").read_text(encoding="utf8"))
+    (job/"effects.json").write_text(json.dumps(data["effects"],indent=2),encoding="utf8")
     (job/"STYLE.md").write_text(data["style"],encoding="utf8")
     (job/"scene.js").write_text(data["scene"],encoding="utf8")
     (job/"lines.json").write_text(json.dumps(data["lines"],indent=2),encoding="utf8")
@@ -164,10 +169,10 @@ def captions(job,lines):
     (job/"video.en.srt").write_text("".join(srt),encoding="utf8")
 
 
-def render(job,portrait=False):
+def render(job,portrait=False,music=True,sfx=True):
     lines=json.loads((job/"lines.json").read_text(encoding="utf-8-sig"))
     captions(job,lines)
-    audio=speech(job,lines)
+    audio=soundtrack(job,speech(job,lines),lines,FF,DURATION,music,sfx)
     source=(job/"scene.js").read_text(encoding="utf-8-sig")
     w,h=(1080,1920) if portrait else (1280,720)
     name="portrait" if portrait else "video"
@@ -232,6 +237,8 @@ def main():
     parser.add_argument("--prepare",action="store_true",help="Only analyze and create a project folder")
     parser.add_argument("--render",type=Path,help="Use an existing editable project")
     parser.add_argument("--portrait",action="store_true",help="Center widescreen art in a portrait canvas")
+    parser.add_argument("--no-bgm",action="store_true",help="Skip the background music layer")
+    parser.add_argument("--no-sfx",action="store_true",help="Skip sound effects")
     args=parser.parse_args()
     if args.render:
         job=args.render.resolve()
@@ -249,7 +256,7 @@ def main():
         if args.prepare:
             return
         design(job,args.topic)
-    render(job,args.portrait)
+    render(job,args.portrait,not args.no_bgm,not args.no_sfx)
 
 
 if __name__=="__main__":
